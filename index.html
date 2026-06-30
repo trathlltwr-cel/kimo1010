@@ -1,4 +1,3 @@
-
 <!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
@@ -207,7 +206,7 @@ canvas{max-width:100%;}
 .prod-card .pname{font-weight:800; font-size:14px;}
 .prod-card .tags{display:flex; gap:6px; margin:4px 0; flex-wrap:wrap;}
 .prod-card .tags span{font-size:10px; padding:2px 7px; border-radius:6px; background:rgba(59,21,53,.08); color:var(--primary);}
-.prod-card .prices{display:flex; gap:10px; font-size:11px; color:var(--text-sub); margin-bottom:4px;}
+.prod-card .prices{display:flex; gap:10px; font-size:11px; color:var(--text-sub); margin-bottom:4px; flex-wrap:wrap;}
 .prod-card .stockbadge{font-size:11px; font-weight:700; padding:3px 9px; border-radius:8px;}
 .prod-card .actions{display:flex; flex-direction:column; gap:8px;}
 .prod-card .actions button{width:34px;height:34px;border-radius:10px; display:flex;align-items:center;justify-content:center;}
@@ -324,6 +323,9 @@ canvas{max-width:100%;}
         <div id="qr-wrap">
           <div id="qr-reader"></div>
           <div id="qr-hint">وجّه الكاميرا نحو كود QR</div>
+          <button id="qr-switch-cam-btn" class="hidden" onclick="POS.switchCamera()"
+            style="position:absolute; top:10px; left:10px; width:38px;height:38px;border-radius:50%;
+            background:rgba(0,0,0,.45); color:#fff; font-size:16px; z-index:5;">🔄</button>
         </div>
         <div id="manual-wrap" class="hidden">
           <div class="input-wrap" style="margin-bottom:10px;">
@@ -508,13 +510,31 @@ canvas{max-width:100%;}
       </div>
       <input type="file" id="img-file-input" accept="image/*" class="hidden" onchange="ProductForm.onFileChosen(event)"/>
       <div style="text-align:center; font-size:11px; color:var(--text-sub); margin:6px 0 18px;">صورة المنتج (اختياري)</div>
+
+      <!-- نوع المنتج: عطر جاهز / عطر بالـ ml -->
+      <div class="field">
+        <label>نوع المنتج</label>
+        <div style="display:flex; gap:10px;">
+          <div class="chip" id="pf-type-ready" style="flex:1; justify-content:center;" onclick="ProductForm.setType('ready')">🧴 عطر جاهز</div>
+          <div class="chip" id="pf-type-ml" style="flex:1; justify-content:center;" onclick="ProductForm.setType('ml')">🧪 عطر بالـ ml</div>
+        </div>
+      </div>
+
       <div class="field"><label>اسم المنتج <span class="req">*</span></label>
         <input class="txt" id="pf-name"/></div>
       <div style="display:flex; gap:10px;">
-        <div class="field" style="flex:1;"><label>سعر الشراء (ج.س) <span class="req">*</span></label>
+        <div class="field" style="flex:1;"><label id="pf-buy-label">سعر الشراء (ج.س) <span class="req">*</span></label>
           <input class="txt" id="pf-buy" type="number"/></div>
-        <div class="field" style="flex:1;"><label>سعر البيع (ج.س) <span class="req">*</span></label>
-          <input class="txt" id="pf-sell" type="number"/></div>
+        <div class="field" style="flex:1;"><label id="pf-sell-label">سعر البيع (ج.س) <span class="req">*</span></label>
+          <input class="txt" id="pf-sell" type="number" oninput="ProductForm.updateMlPreview()"/></div>
+      </div>
+      <div id="pf-ml-wrap" class="hidden">
+        <div class="field"><label>كمية المل لكل وحدة (ml) <span class="req">*</span></label>
+          <input class="txt" id="pf-ml-amount" type="number" oninput="ProductForm.updateMlPreview()"/></div>
+        <div id="pf-ml-preview" style="background:rgba(205,168,74,.1); border:1px solid rgba(205,168,74,.3);
+          border-radius:12px; padding:10px 14px; font-size:12px; font-weight:700; color:var(--gold); margin-bottom:14px;">
+          أدخل كمية المل لمعرفة الإجمالي
+        </div>
       </div>
       <div style="display:flex; gap:10px;">
         <div class="field" style="flex:1;"><label>المخزون الحالي</label>
@@ -532,6 +552,10 @@ canvas{max-width:100%;}
         <label>الفئة</label>
         <div id="pf-categories" style="display:flex; gap:8px; flex-wrap:wrap;"></div>
       </div>
+      <div class="field">
+        <label>الموسم (اختياري)</label>
+        <div id="pf-seasons" style="display:flex; gap:8px; flex-wrap:wrap;"></div>
+      </div>
       <button class="btn btn-primary btn-block" id="pf-save-btn" onclick="ProductForm.save()" style="margin-top:10px;">حفظ</button>
     </div>
   </div>
@@ -541,6 +565,8 @@ canvas{max-width:100%;}
     <div style="width:100%; max-width:480px; position:relative;">
       <div id="qr-reader-2" style="width:100%; aspect-ratio:1/1;"></div>
       <div style="text-align:center; color:#fff; padding:14px; font-size:13px;">وجّه الكاميرا نحو كود QR</div>
+      <button onclick="ProductForm.switchScanCamera()" style="position:absolute; top:14px; left:62px; width:38px;height:38px;
+        border-radius:50%; background:rgba(255,255,255,.2); color:#fff; font-size:16px;">🔄</button>
       <button onclick="UI.closeQrModal()" style="position:absolute; top:14px; left:14px; width:38px;height:38px;
         border-radius:50%; background:rgba(255,255,255,.2); color:#fff; font-size:18px;">✕</button>
     </div>
@@ -601,6 +627,8 @@ const STORAGE_BUCKET = 'product-images';
 const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON);
 
 const state = { branchId: null, branchName: '' };
+
+const SEASON_ICONS = { 'شتوي':'❄️', 'صيفي':'☀️', 'ربيعي':'🌸', 'خريفي':'🍂' };
 
 const AppSettings = {
   dollarRate: 1000,
@@ -826,6 +854,7 @@ const Branches = {
 /* POS */
 const POS = {
   mode: 'scan', cart: [], scanner: null, scanLocked: false, searchDebounce: null,
+  cameras: [], cameraIndex: 0,
   setMode(m){
     this.mode = m;
     document.getElementById('mode-scan-btn').className = 'btn ' + (m==='scan'?'btn-primary':'btn-outline');
@@ -834,22 +863,49 @@ const POS = {
     document.getElementById('manual-wrap').classList.toggle('hidden', m!=='manual');
     if (m==='scan') this.startScanner(); else this.stopScanner();
   },
+  async getCamerasCached(){
+    if (this.cameras.length) return this.cameras;
+    try{ this.cameras = await Html5Qrcode.getCameras(); }catch(_){ this.cameras = []; }
+    return this.cameras;
+  },
   async startScanner(){
     if (this.scanner) return;
     try{
       this.scanner = new Html5Qrcode('qr-reader');
-      const config = { fps:10, qrbox:230 };
+      const config = { fps:12, qrbox:240, aspectRatio:1.0 };
       const onOk = (text)=> this.onScanSuccess(text);
-      try{ await this.scanner.start({ facingMode:'environment' }, config, onOk, ()=>{}); }
+      const videoConstraints = {
+        facingMode: { ideal:'environment' },
+        advanced: [{ zoom:2 }, { focusMode:'continuous' }]
+      };
+      try{ await this.scanner.start(videoConstraints, config, onOk, ()=>{}); }
       catch(envErr){
         try{
-          const cams = await Html5Qrcode.getCameras();
+          const cams = await this.getCamerasCached();
           if (!cams || !cams.length) throw envErr;
-          const pick = cams.find(c=>/back|rear|environment/i.test(c.label || '')) || cams[0];
+          // نفضّل كاميرا خلفية عادية (نتجنب أحياناً عدسة "ultra/wide" التي تتسبب بصعوبة التركيز)
+          let pick = cams.find(c=>/back|rear|environment/i.test(c.label||'') && !/ultra|wide angle/i.test(c.label||''));
+          if (!pick) pick = cams.find(c=>/back|rear|environment/i.test(c.label||'')) || cams[0];
+          this.cameraIndex = cams.indexOf(pick);
           await this.scanner.start(pick.id, config, onOk, ()=>{});
-        }catch(camErr){ toast('تعذّر تشغيل الكاميرا', true); this.scanner = null; }
+        }catch(camErr){ toast('تعذّر تشغيل الكاميرا، جرّب زر تبديل الكاميرا 🔄', true); this.scanner = null; }
       }
+      const cams = await this.getCamerasCached();
+      document.getElementById('qr-switch-cam-btn').classList.toggle('hidden', cams.length<2);
     }catch(e){ console.error(e); }
+  },
+  async switchCamera(){
+    const cams = await this.getCamerasCached();
+    if (!cams.length) { toast('لا توجد كاميرات أخرى', true); return; }
+    this.cameraIndex = (this.cameraIndex+1) % cams.length;
+    const pick = cams[this.cameraIndex];
+    try{
+      if (this.scanner){ await this.scanner.stop(); this.scanner.clear(); this.scanner=null; }
+      this.scanner = new Html5Qrcode('qr-reader');
+      const config = { fps:12, qrbox:240, aspectRatio:1.0 };
+      await this.scanner.start(pick.id, config, (text)=>this.onScanSuccess(text), ()=>{});
+      toast('📷 ' + (pick.label || 'كاميرا '+(this.cameraIndex+1)));
+    }catch(e){ toast('تعذّر تبديل الكاميرا', true); }
   },
   stopScanner(){
     if (this.scanner){ this.scanner.stop().then(()=>{ this.scanner.clear(); this.scanner=null; }).catch(()=>{ this.scanner=null; }); }
@@ -1619,12 +1675,16 @@ const Products = {
       const stockColor = zero?'var(--danger)':low?'var(--gold)':'var(--success)';
       const stockLabel = zero?'نفد المخزون':low?`متبقي: ${p.stock} ⚠️`:`${p.stock} قطعة`;
       const avatar = p.image_url ? `<img src="${p.image_url}"/>` : (p.name?.[0]||'؟');
+      const isMl = p.product_type==='ml' && p.ml_amount;
+      const mlTag = isMl ? `<span>🧪 ${p.ml_amount} ml</span>` : '';
+      const seasonTag = p.season ? `<span>${SEASON_ICONS[p.season]||''} ${escapeHtml(p.season)}</span>` : '';
+      const mlPriceNote = isMl ? `<span style="font-size:9px; color:var(--text-sub);">(${fmt(p.price/p.ml_amount)} لكل 1ml)</span>` : '';
       return `<div class="prod-card" style="${zero?'border:1px solid rgba(214,64,69,.3);':''}">
         <div class="avatar">${avatar}</div>
         <div class="info">
           <div class="pname">${escapeHtml(p.name)}</div>
-          <div class="tags"><span>${escapeHtml(p.qr_code||'')}</span>${p.category?`<span>${escapeHtml(p.category)}</span>`:''}</div>
-          <div class="prices"><span>شراء: ${fmt(p.purchase_price)}</span><span style="color:var(--gold);">بيع: ${fmt(p.price)}</span></div>
+          <div class="tags"><span>${escapeHtml(p.qr_code||'')}</span>${p.category?`<span>${escapeHtml(p.category)}</span>`:''}${mlTag}${seasonTag}</div>
+          <div class="prices"><span>شراء: ${fmt(p.purchase_price)}</span><span style="color:var(--gold);">بيع: ${fmt(p.price)}</span>${mlPriceNote}</div>
           <span class="stockbadge" style="background:${stockColor}22; color:${stockColor};">${stockLabel}</span>
         </div>
         <div class="actions">
@@ -1651,12 +1711,16 @@ const Products = {
 /* ProductForm */
 const ProductForm = {
   existing:null, pickedFile:null, existingImageUrl:null, selectedCat:null, customCategories:[],
+  productType:'ready', selectedSeason:null,
+  scanCameras:[], scanCameraIndex:0,
   baseCategories:['عطور عساف','عطور لافيرن','الدخيل','درعة','صمام','زودياك','شانيل','لويس فيتون','ديور','كنزو'],
+  seasons:['شتوي','صيفي','ربيعي','خريفي'],
   open(id){
     this.existing = id ? Products.all.find(p=>p.id===id) : null;
     this.pickedFile = null;
     this.existingImageUrl = this.existing ? this.existing.image_url : null;
     this.selectedCat = this.existing ? this.existing.category : null;
+    this.selectedSeason = this.existing ? (this.existing.season || null) : null;
     this.customCategories = [];
     if (this.existing && this.existing.category && !this.baseCategories.includes(this.existing.category)){
       this.customCategories.push(this.existing.category);
@@ -1664,13 +1728,42 @@ const ProductForm = {
     document.getElementById('pf-title').textContent = this.existing ? 'تعديل المنتج' : 'إضافة منتج جديد';
     document.getElementById('pf-title-icon').textContent = this.existing ? '✏️' : '➕';
     document.getElementById('pf-name').value = this.existing?.name || '';
-    document.getElementById('pf-buy').value = this.existing?.purchase_price ?? '';
-    document.getElementById('pf-sell').value = this.existing?.price ?? '';
     document.getElementById('pf-stock').value = this.existing?.stock ?? '';
     document.getElementById('pf-minstock').value = this.existing?.min_stock ?? '';
     document.getElementById('pf-qr').value = this.existing?.qr_code || '';
-    this.renderImagePreview(); this.renderCategories();
+
+    const type = this.existing?.product_type || 'ready';
+    const mlAmount = this.existing?.ml_amount;
+    if (type==='ml' && mlAmount){
+      document.getElementById('pf-ml-amount').value = mlAmount;
+      document.getElementById('pf-buy').value = this.existing?.purchase_price ? (this.existing.purchase_price/mlAmount).toFixed(0) : '';
+      document.getElementById('pf-sell').value = this.existing?.price ? (this.existing.price/mlAmount).toFixed(0) : '';
+    } else {
+      document.getElementById('pf-ml-amount').value = '';
+      document.getElementById('pf-buy').value = this.existing?.purchase_price ?? '';
+      document.getElementById('pf-sell').value = this.existing?.price ?? '';
+    }
+    this.setType(type);
+    this.renderImagePreview(); this.renderCategories(); this.renderSeasons();
     UI.openModal('sheet-product-form');
+  },
+  setType(t){
+    this.productType = t;
+    const readyChip = document.getElementById('pf-type-ready');
+    const mlChip = document.getElementById('pf-type-ml');
+    readyChip.classList.toggle('active', t==='ready');
+    mlChip.classList.toggle('active', t==='ml');
+    document.getElementById('pf-ml-wrap').classList.toggle('hidden', t!=='ml');
+    document.getElementById('pf-buy-label').innerHTML = t==='ml' ? 'سعر الشراء (لكل 1ml) <span class="req">*</span>' : 'سعر الشراء (ج.س) <span class="req">*</span>';
+    document.getElementById('pf-sell-label').innerHTML = t==='ml' ? 'سعر البيع (لكل 1ml) <span class="req">*</span>' : 'سعر البيع (ج.س) <span class="req">*</span>';
+    this.updateMlPreview();
+  },
+  updateMlPreview(){
+    if (this.productType!=='ml') return;
+    const sellPerMl = parseFloat(document.getElementById('pf-sell').value) || 0;
+    const mlAmount = parseFloat(document.getElementById('pf-ml-amount').value) || 0;
+    const box = document.getElementById('pf-ml-preview');
+    box.textContent = mlAmount>0 ? `إجمالي سعر البيع للوحدة: ${fmt(sellPerMl*mlAmount)}` : 'أدخل كمية المل لمعرفة الإجمالي';
   },
   get allCategories(){ return [...this.baseCategories, ...this.customCategories]; },
   renderCategories(){
@@ -1679,6 +1772,13 @@ const ProductForm = {
       <div class="chip ${this.selectedCat===cat?'active':''}" onclick="ProductForm.toggleCat('${escapeHtml(cat).replace(/'/g,"\\'")}')">${escapeHtml(cat)}</div>
     `).join('') + `<div class="chip" style="background:rgba(205,168,74,.12); color:var(--gold); border:1.5px solid rgba(205,168,74,.5);" onclick="ProductForm.addNewCategory()">+ قسم جديد</div>`;
   },
+  renderSeasons(){
+    const box = document.getElementById('pf-seasons');
+    box.innerHTML = this.seasons.map(s=>`
+      <div class="chip ${this.selectedSeason===s?'active':''}" onclick="ProductForm.toggleSeason('${s}')">${SEASON_ICONS[s]} ${s}</div>
+    `).join('');
+  },
+  toggleSeason(s){ this.selectedSeason = (this.selectedSeason===s) ? null : s; this.renderSeasons(); },
   toggleCat(cat){ this.selectedCat = (this.selectedCat===cat) ? null : cat; this.renderCategories(); },
   async addNewCategory(){
     const v = await UI.showPrompt('قسم جديد', 'مثال: ارماني');
@@ -1693,33 +1793,66 @@ const ProductForm = {
   },
   pickImage(){ document.getElementById('img-file-input').click(); },
   onFileChosen(e){ const f=e.target.files[0]; if(f){ this.pickedFile=f; this.existingImageUrl=null; this.renderImagePreview(); } },
+  async getScanCamerasCached(){
+    if (this.scanCameras.length) return this.scanCameras;
+    try{ this.scanCameras = await Html5Qrcode.getCameras(); }catch(_){ this.scanCameras = []; }
+    return this.scanCameras;
+  },
   async scanQr(){
     UI.openModal('qr-scan-overlay');
     try{
       window._qr2 = new Html5Qrcode('qr-reader-2');
-      const config = { fps:10, qrbox:230 };
+      const config = { fps:12, qrbox:240, aspectRatio:1.0 };
       const onOk = (text)=>{ document.getElementById('pf-qr').value = text; UI.closeQrModal(); };
-      try{ await window._qr2.start({ facingMode:'environment' }, config, onOk, ()=>{}); }
+      const videoConstraints = {
+        facingMode: { ideal:'environment' },
+        advanced: [{ zoom:2 }, { focusMode:'continuous' }]
+      };
+      try{ await window._qr2.start(videoConstraints, config, onOk, ()=>{}); }
       catch(envErr){
         try{
-          const cams = await Html5Qrcode.getCameras();
+          const cams = await this.getScanCamerasCached();
           if (!cams || !cams.length) throw envErr;
-          const pick = cams.find(c=>/back|rear|environment/i.test(c.label || '')) || cams[0];
+          let pick = cams.find(c=>/back|rear|environment/i.test(c.label||'') && !/ultra|wide angle/i.test(c.label||''));
+          if (!pick) pick = cams.find(c=>/back|rear|environment/i.test(c.label||'')) || cams[0];
+          this.scanCameraIndex = cams.indexOf(pick);
           await window._qr2.start(pick.id, config, onOk, ()=>{});
-        }catch(camErr){ toast('تعذّر تشغيل الكاميرا', true); UI.closeQrModal(); }
+        }catch(camErr){ toast('تعذّر تشغيل الكاميرا، جرّب زر تبديل الكاميرا 🔄', true); UI.closeQrModal(); }
       }
     }catch(e){ toast('تعذّر تشغيل الكاميرا', true); }
   },
+  async switchScanCamera(){
+    const cams = await this.getScanCamerasCached();
+    if (!cams.length){ toast('لا توجد كاميرات أخرى', true); return; }
+    this.scanCameraIndex = (this.scanCameraIndex+1) % cams.length;
+    const pick = cams[this.scanCameraIndex];
+    try{
+      if (window._qr2){ await window._qr2.stop(); window._qr2.clear(); window._qr2=null; }
+      window._qr2 = new Html5Qrcode('qr-reader-2');
+      const config = { fps:12, qrbox:240, aspectRatio:1.0 };
+      const onOk = (text)=>{ document.getElementById('pf-qr').value = text; UI.closeQrModal(); };
+      await window._qr2.start(pick.id, config, onOk, ()=>{});
+      toast('📷 ' + (pick.label || 'كاميرا '+(this.scanCameraIndex+1)));
+    }catch(e){ toast('تعذّر تبديل الكاميرا', true); }
+  },
   async save(){
     const name = document.getElementById('pf-name').value.trim();
-    const buy = parseFloat(document.getElementById('pf-buy').value);
-    const sell = parseFloat(document.getElementById('pf-sell').value);
+    const buyInput = parseFloat(document.getElementById('pf-buy').value);
+    const sellInput = parseFloat(document.getElementById('pf-sell').value);
     const qr = document.getElementById('pf-qr').value.trim();
     const stock = parseInt(document.getElementById('pf-stock').value) || 0;
     const minStock = parseInt(document.getElementById('pf-minstock').value) || 0;
-    if (!name || isNaN(buy) || buy<0 || isNaN(sell) || sell<0 || !qr){
+    if (!name || isNaN(buyInput) || buyInput<0 || isNaN(sellInput) || sellInput<0 || !qr){
       toast('يرجى ملء الاسم وسعر الشراء وسعر البيع وكود QR', true); return;
     }
+    let mlAmount = null;
+    if (this.productType==='ml'){
+      mlAmount = parseInt(document.getElementById('pf-ml-amount').value) || 0;
+      if (mlAmount<=0){ toast('يرجى إدخال كمية المل (مثال: 10)', true); return; }
+    }
+    const buy = this.productType==='ml' ? buyInput*mlAmount : buyInput;
+    const sell = this.productType==='ml' ? sellInput*mlAmount : sellInput;
+
     const btn = document.getElementById('pf-save-btn');
     btn.disabled = true; btn.textContent = 'جارٍ الحفظ...';
     try{
@@ -1738,7 +1871,9 @@ const ProductForm = {
       const data = {
         name, purchase_price: buy, price: sell, qr_code: qr,
         stock, min_stock: minStock, category: this.selectedCat,
-        branch_id: state.branchId, image_url: imageUrl, dollar_price: dollarPrice
+        branch_id: state.branchId, image_url: imageUrl, dollar_price: dollarPrice,
+        product_type: this.productType, ml_amount: this.productType==='ml' ? mlAmount : null,
+        season: this.selectedSeason
       };
       if (this.existing){
         const { error } = await sb.from('products').update(data).eq('id', this.existing.id);
@@ -1764,4 +1899,3 @@ const ProductForm = {
 </script>
 </body>
 </html>
-
