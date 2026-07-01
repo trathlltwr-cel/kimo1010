@@ -54,6 +54,12 @@ input.txt, select.txt{
   background:var(--bg); font-size:14px; color:#23151f; outline:none;
 }
 input.txt:focus, select.txt:focus{box-shadow:0 0 0 1.5px var(--primary);}
+textarea.txt{
+  width:100%; padding:12px 14px; border-radius:12px; border:none;
+  background:var(--bg); font-size:14px; color:#23151f; outline:none;
+  font-family:'Cairo',sans-serif;
+}
+textarea.txt:focus{box-shadow:0 0 0 1.5px var(--primary);}
 .chip{display:inline-flex; align-items:center; gap:5px; padding:8px 16px; border-radius:20px;
   font-size:13px; font-weight:600; cursor:pointer; border:1.5px solid transparent; background:var(--bg);
   color:var(--text-sub); transition:.2s;}
@@ -214,6 +220,15 @@ canvas{max-width:100%;}
   background:var(--primary); color:#fff; padding:14px 22px; border-radius:18px; font-weight:800;
   display:flex; align-items:center; gap:8px; box-shadow:0 8px 20px rgba(59,21,53,.4);}
 
+/* المنصرفات */
+#exp-quick-filters{margin-bottom:0;}
+.exp-active-filter{display:flex; align-items:center; gap:8px; background:rgba(59,21,53,.07); border-radius:12px;
+  padding:9px 14px; font-size:12px; color:var(--primary); font-weight:700; margin:10px 0;}
+.exp-active-filter span:last-child{cursor:pointer; font-size:14px; padding:0 4px;}
+#fab-add-expense{position:fixed; bottom:90px; left:16px; max-width:480px; z-index:45;
+  background:var(--primary); color:#fff; padding:14px 22px; border-radius:18px; font-weight:800;
+  display:flex; align-items:center; gap:8px; box-shadow:0 8px 20px rgba(59,21,53,.4);}
+
 /* Overlays */
 .overlay{position:fixed; inset:0; background:rgba(0,0,0,.55); z-index:200; display:none;
   align-items:flex-end; justify-content:center;}
@@ -304,6 +319,11 @@ canvas{max-width:100%;}
     <div id="topbar">
       <span class="name" id="topbar-branch-name">—</span>
       <div style="display:flex; align-items:center; gap:10px;">
+        <button onclick="UI.switchTab('expenses')"
+          style="color:#fff; font-size:13px; font-weight:700; background:rgba(255,255,255,.15);
+          padding:6px 12px; border-radius:10px;" title="المنصرفات">
+          💰
+        </button>
         <button onclick="AppSettings.openDollarSheet()"
           style="color:#fff; font-size:13px; font-weight:700; background:rgba(255,255,255,.15);
           padding:6px 12px; border-radius:10px;" id="dollar-rate-btn">
@@ -375,6 +395,43 @@ canvas{max-width:100%;}
         </div>
         <div id="prod-list"><div class="spinner"></div></div>
       </section>
+
+      <!-- المنصرفات -->
+      <section class="tab" id="tab-expenses">
+        <div style="display:flex; align-items:center; gap:10px; margin-bottom:14px;">
+          <button onclick="UI.switchTab('products')"
+            style="width:36px;height:36px;border-radius:10px;background:rgba(59,21,53,.08);
+            color:var(--primary);font-size:18px;flex-shrink:0;">→</button>
+          <div style="font-weight:800;font-size:17px;color:var(--primary);flex:1;">💰 المنصرفات</div>
+          <button onclick="Expenses.toggleCustomPanel()"
+            style="background:rgba(205,168,74,.12);color:var(--gold);border:1.5px solid rgba(205,168,74,.5);
+            border-radius:12px;padding:8px 12px;font-size:12px;font-weight:700;">📆 فترة</button>
+        </div>
+
+        <div class="kpi-row" id="exp-stats-row"></div>
+
+        <div id="exp-custom-panel" class="card hidden" style="padding:14px; margin-bottom:14px;">
+          <div style="font-size:12px;color:var(--text-sub);font-weight:700;margin-bottom:8px;">📆 فترة مخصّصة (من - إلى)</div>
+          <div class="daterange">
+            <div class="d"><label>من</label><input type="date" id="exp-range-from" onchange="Expenses.applyCustomRange()"/></div>
+            <div class="d"><label>إلى</label><input type="date" id="exp-range-to" onchange="Expenses.applyCustomRange()"/></div>
+          </div>
+          <div class="divider"></div>
+          <div style="font-size:12px;color:var(--text-sub);font-weight:700;margin-bottom:8px;">📅 أو يوم محدد</div>
+          <div class="daterange">
+            <div class="d"><label>اليوم</label><input type="date" id="exp-single-day" onchange="Expenses.applySingleDay()"/></div>
+          </div>
+        </div>
+
+        <div class="period-sel" id="exp-quick-filters"></div>
+        <div id="exp-active-filter" class="exp-active-filter hidden"></div>
+
+        <div class="input-wrap" style="margin:10px 0;">
+          <span class="ic">🔍</span>
+          <input class="txt" id="exp-search" placeholder="ابحث باسم الشخص..." oninput="Expenses.applyFilter()"/>
+        </div>
+        <div id="exp-list"><div class="spinner"></div></div>
+      </section>
     </div>
 
     <div id="bottomnav">
@@ -408,6 +465,7 @@ canvas{max-width:100%;}
     </div>
 
     <button id="fab-add" class="hidden" onclick="Products.openForm()">+ منتج جديد</button>
+    <button id="fab-add-expense" class="hidden" onclick="ExpenseForm.open()">+ منصرف جديد</button>
 
     <!-- شاشة النجاح -->
     <div class="overlay center" id="success-overlay">
@@ -557,6 +615,30 @@ canvas{max-width:100%;}
         <div id="pf-seasons" style="display:flex; gap:8px; flex-wrap:wrap;"></div>
       </div>
       <button class="btn btn-primary btn-block" id="pf-save-btn" onclick="ProductForm.save()" style="margin-top:10px;">حفظ</button>
+    </div>
+  </div>
+
+  <!-- ورقة إضافة/تعديل منصرف -->
+  <div class="overlay" id="sheet-expense-form">
+    <div class="sheet">
+      <div class="sheet-handle"></div>
+      <div class="sheet-title"><span>💰</span><span id="ef-title">إضافة منصرف جديد</span></div>
+      <div class="field"><label>اسم الشخص <span class="req">*</span></label>
+        <input class="txt" id="ef-name"/></div>
+      <div class="field"><label>المبلغ (ج.س) <span class="req">*</span></label>
+        <input class="txt" id="ef-amount" type="number"/></div>
+      <div class="field">
+        <label>طريقة الدفع</label>
+        <div style="display:flex; gap:10px;">
+          <div class="chip" id="ef-method-cash" style="flex:1; justify-content:center;" onclick="ExpenseForm.setMethod('cash')">💵 كاش</div>
+          <div class="chip" id="ef-method-bank" style="flex:1; justify-content:center;" onclick="ExpenseForm.setMethod('bank')">🏦 بنكك</div>
+        </div>
+      </div>
+      <div class="field"><label>التاريخ</label>
+        <input class="txt" id="ef-date" type="date"/></div>
+      <div class="field"><label>تفاصيل (اختياري)</label>
+        <textarea class="txt" id="ef-details" rows="2" placeholder="مثال: مصاريف نقل، صيانة، إلخ..."></textarea></div>
+      <button class="btn btn-primary btn-block" id="ef-save-btn" onclick="ExpenseForm.save()">حفظ</button>
     </div>
   </div>
 
@@ -718,10 +800,12 @@ const UI = {
     document.getElementById('cart-fab').classList.toggle('hidden', name!=='pos');
     document.getElementById('cart-bar').classList.toggle('hidden', name!=='pos');
     document.getElementById('fab-add').classList.toggle('hidden', name!=='products');
+    document.getElementById('fab-add-expense').classList.toggle('hidden', name!=='expenses');
     if (name==='pos'){ POS.setMode(POS.mode||'scan'); } else { POS.stopScanner(); }
     if (name==='invoices' && !Invoices.loaded){ Invoices.load(); }
     if (name==='stats' && !Stats.loaded){ Stats.load(); }
     if (name==='products' && !Products.loaded){ Products.load(); }
+    if (name==='expenses' && !Expenses.loaded){ Expenses.load(); }
   },
   showConfirm(title, message, danger=true){
     return new Promise(resolve=>{
@@ -1887,6 +1971,206 @@ const ProductForm = {
       UI.closeModal('sheet-product-form');
       Products.load();
     }catch(e){ console.error(e); toast(friendlyError(e), true); }
+    finally{ btn.disabled=false; btn.textContent='حفظ'; }
+  }
+};
+
+/* Expenses */
+const Expenses = {
+  all:[], filtered:[], loaded:false,
+  quickFilter:'all', rangeStart:null, rangeEnd:null,
+
+  async load(){
+    document.getElementById('exp-list').innerHTML = `<div class="spinner"></div>`;
+    try{
+      const { data, error } = await sb.from('expenses').select()
+        .eq('branch_id', state.branchId)
+        .order('expense_date', { ascending:false })
+        .order('created_at', { ascending:false });
+      if (error) throw error;
+      this.all = data || []; this.loaded = true;
+      this.renderQuickFilters();
+      this.applyFilter();
+    }catch(e){ document.getElementById('exp-list').innerHTML = `<div class="empty">⚠️<br>${friendlyError(e)}</div>`; }
+  },
+
+  dateOnly(d){ const x = new Date(d); return new Date(x.getFullYear(), x.getMonth(), x.getDate()); },
+
+  setQuick(f){
+    const now = new Date();
+    this.quickFilter = f;
+    if (f==='all'){ this.rangeStart=null; this.rangeEnd=null; }
+    else if (f==='today'){ this.rangeStart=this.dateOnly(now); this.rangeEnd=this.dateOnly(now); }
+    else if (f==='week'){ this.rangeStart=this.dateOnly(new Date(now.getTime()-6*86400000)); this.rangeEnd=this.dateOnly(now); }
+    else if (f==='month'){ this.rangeStart=new Date(now.getFullYear(), now.getMonth(), 1); this.rangeEnd=this.dateOnly(now); }
+    document.getElementById('exp-custom-panel').classList.add('hidden');
+    this.renderQuickFilters();
+    this.applyFilter();
+  },
+
+  toggleCustomPanel(){
+    document.getElementById('exp-custom-panel').classList.toggle('hidden');
+  },
+
+  applyCustomRange(){
+    const f = document.getElementById('exp-range-from').value;
+    const t = document.getElementById('exp-range-to').value;
+    if (!f || !t) return;
+    this.quickFilter = 'custom';
+    this.rangeStart = this.dateOnly(new Date(f));
+    this.rangeEnd = this.dateOnly(new Date(t));
+    document.getElementById('exp-single-day').value = '';
+    this.renderQuickFilters();
+    this.applyFilter();
+  },
+
+  applySingleDay(){
+    const d = document.getElementById('exp-single-day').value;
+    if (!d) return;
+    this.quickFilter = 'custom';
+    this.rangeStart = this.dateOnly(new Date(d));
+    this.rangeEnd = this.dateOnly(new Date(d));
+    document.getElementById('exp-range-from').value = '';
+    document.getElementById('exp-range-to').value = '';
+    this.renderQuickFilters();
+    this.applyFilter();
+  },
+
+  renderQuickFilters(){
+    const defs = [['all','الكل'],['today','اليوم'],['week','الأسبوع'],['month','الشهر']];
+    document.getElementById('exp-quick-filters').innerHTML = defs.map(([k,l])=>
+      `<div class="p ${this.quickFilter===k?'active':''}" onclick="Expenses.setQuick('${k}')">${l}</div>`
+    ).join('');
+
+    const bar = document.getElementById('exp-active-filter');
+    if (this.rangeStart && this.rangeEnd){
+      const sameDay = this.rangeStart.getTime()===this.rangeEnd.getTime();
+      const label = sameDay
+        ? `يوم: ${fmtDateShort(this.rangeStart)}`
+        : `من ${fmtDateShort(this.rangeStart)} إلى ${fmtDateShort(this.rangeEnd)}`;
+      bar.classList.remove('hidden');
+      bar.innerHTML = `<span style="flex:1;">🔎 ${label}</span><span onclick="Expenses.setQuick('all')">✕</span>`;
+    } else {
+      bar.classList.add('hidden');
+      bar.innerHTML = '';
+    }
+  },
+
+  applyFilter(){
+    let list = this.all;
+    if (this.rangeStart && this.rangeEnd){
+      const s = this.rangeStart, e = this.rangeEnd;
+      list = list.filter(x=>{ const d = this.dateOnly(x.expense_date); return d>=s && d<=e; });
+    }
+    const q = (document.getElementById('exp-search').value||'').trim().toLowerCase();
+    if (q) list = list.filter(x=>(x.person_name||'').toLowerCase().includes(q));
+    this.filtered = list;
+    this.renderStats();
+    this.render();
+  },
+
+  renderStats(){
+    const total = this.filtered.reduce((s,x)=>s+Number(x.amount||0),0);
+    const cash = this.filtered.filter(x=>x.payment_method==='cash').reduce((s,x)=>s+Number(x.amount||0),0);
+    const bank = this.filtered.filter(x=>x.payment_method==='bank').reduce((s,x)=>s+Number(x.amount||0),0);
+    document.getElementById('exp-stats-row').innerHTML = `
+      <div class="kpi-card" style="background:linear-gradient(135deg,#3B1535,#6A2B5C);">
+        <div class="v">${fmt(total)}</div><div class="l">الإجمالي</div></div>
+      <div class="kpi-card" style="background:linear-gradient(135deg,#2A9B62,#3DC47E);">
+        <div class="v">${fmt(cash)}</div><div class="l">كاش</div></div>
+      <div class="kpi-card" style="background:linear-gradient(135deg,#2563EB,#3B82F6);">
+        <div class="v">${fmt(bank)}</div><div class="l">بنكك</div></div>
+    `;
+  },
+
+  render(){
+    const box = document.getElementById('exp-list');
+    if (!this.filtered.length){ box.innerHTML = `<div class="empty"><div class="emoji">💸</div>لا توجد منصرفات مطابقة</div>`; return; }
+    box.innerHTML = this.filtered.map(x=>{
+      const isCash = x.payment_method==='cash';
+      const color = isCash ? '#2A9B62' : '#2563EB';
+      const label = isCash ? 'كاش' : 'بنكك';
+      const icon = isCash ? '💵' : '🏦';
+      return `<div class="inv-card" style="cursor:default;">
+        <div class="avatar" style="background:${color}1f; color:${color};">${icon}</div>
+        <div style="flex:1; min-width:0;">
+          <div style="display:flex; justify-content:space-between; gap:8px;">
+            <div style="font-weight:700; font-size:14px;">${escapeHtml(x.person_name)}</div>
+            <div style="font-weight:800; color:var(--primary); flex-shrink:0;">${fmt(x.amount)}</div>
+          </div>
+          <div style="display:flex; align-items:center; gap:8px; margin-top:4px;">
+            <span class="badge" style="background:${color}1f; color:${color};">${label}</span>
+            <span style="font-size:11px; color:var(--text-sub);">📅 ${fmtDateShort(new Date(x.expense_date))}</span>
+          </div>
+          ${x.details?`<div style="font-size:11px; color:var(--text-sub); margin-top:4px;">${escapeHtml(x.details)}</div>`:''}
+        </div>
+        <div style="display:flex; flex-direction:column; gap:6px;">
+          <button class="btn-sm btn-outline" onclick="ExpenseForm.open(${x.id})">✏️</button>
+          <button class="btn-sm" style="background:rgba(214,64,69,.12); color:var(--danger); border-radius:10px;" onclick="Expenses.deleteExpense(${x.id})">🗑️</button>
+        </div>
+      </div>`;
+    }).join('');
+  },
+
+  async deleteExpense(id){
+    const x = this.all.find(e=>e.id===id); if (!x) return;
+    const ok = await UI.showConfirm('حذف منصرف', `هل تريد حذف منصرف "${x.person_name}" بمبلغ ${fmt(x.amount)}؟`, true);
+    if (!ok) return;
+    try{
+      const { error } = await sb.from('expenses').delete().eq('id', id);
+      if (error) throw error;
+      toast('🗑️ تم حذف المنصرف');
+      this.loaded = false; this.load();
+    }catch(e){ toast(friendlyError(e), true); }
+  }
+};
+
+/* ExpenseForm */
+const ExpenseForm = {
+  existing:null, method:'cash',
+  open(id){
+    this.existing = id ? Expenses.all.find(x=>x.id===id) : null;
+    document.getElementById('ef-title').textContent = this.existing ? 'تعديل المنصرف' : 'إضافة منصرف جديد';
+    document.getElementById('ef-name').value = this.existing?.person_name || '';
+    document.getElementById('ef-amount').value = this.existing?.amount ?? '';
+    document.getElementById('ef-details').value = this.existing?.details || '';
+    this.setMethod(this.existing?.payment_method || 'cash');
+    const d = this.existing ? new Date(this.existing.expense_date) : new Date();
+    document.getElementById('ef-date').value = d.toISOString().slice(0,10);
+    UI.openModal('sheet-expense-form');
+  },
+  setMethod(m){
+    this.method = m;
+    document.getElementById('ef-method-cash').classList.toggle('active', m==='cash');
+    document.getElementById('ef-method-bank').classList.toggle('active', m==='bank');
+  },
+  async save(){
+    const name = document.getElementById('ef-name').value.trim();
+    const amount = parseFloat(document.getElementById('ef-amount').value);
+    const details = document.getElementById('ef-details').value.trim();
+    const date = document.getElementById('ef-date').value;
+    if (!name || !amount || amount<=0 || !date){
+      toast('يرجى إدخال اسم الشخص ومبلغ صحيح', true); return;
+    }
+    const btn = document.getElementById('ef-save-btn');
+    btn.disabled = true; btn.textContent = 'جارٍ الحفظ...';
+    try{
+      const data = {
+        person_name: name, amount, payment_method: this.method||'cash',
+        details: details || null, branch_id: state.branchId, expense_date: date
+      };
+      if (this.existing){
+        const { error } = await sb.from('expenses').update(data).eq('id', this.existing.id);
+        if (error) throw error;
+        toast('✅ تم التحديث');
+      } else {
+        const { error } = await sb.from('expenses').insert(data);
+        if (error) throw error;
+        toast('✅ تم إضافة المنصرف');
+      }
+      UI.closeModal('sheet-expense-form');
+      Expenses.loaded = false; Expenses.load();
+    }catch(e){ toast(friendlyError(e), true); }
     finally{ btn.disabled=false; btn.textContent='حفظ'; }
   }
 };
