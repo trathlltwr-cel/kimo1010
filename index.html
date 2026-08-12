@@ -1367,7 +1367,7 @@ const Stats = {
   todayRevenue:0, todayCount:0, weekRevenue:0, weekCount:0, monthRevenue:0,
   weekDays:[], topItems:[], lowStock:[], totalProducts:0,
   monthGrossProfit:0, monthDiscount:0, monthNetProfit:0,
-  inventory:[], invFrom:null, invTo:null,
+  inventory:[],
   catQty:{}, catRevenue:{},
   charts:{},
 
@@ -1458,8 +1458,6 @@ const Stats = {
       if (apErr) throw apErr;
       this.totalProducts = (allProdIds||[]).length;
 
-      if (!this.invFrom) this.invFrom = new Date(now.getTime()-30*86400000);
-      if (!this.invTo) this.invTo = now;
       await this.loadInventory();
 
       this.loaded = true;
@@ -1469,11 +1467,10 @@ const Stats = {
 
   async loadInventory(){
     try{
-      const toEnd = new Date(this.invTo.getFullYear(), this.invTo.getMonth(), this.invTo.getDate(), 23,59,59);
+      // الجرد يعكس المخزون الحالي الفعلي — كل المنتجات المسجلة في الفرع، بدون فلترة بتاريخ الإضافة
       const { data, error } = await sb.from('products')
-        .select('name, category, stock, purchase_price, price, created_at')
-        .eq('branch_id', state.branchId)
-        .gte('created_at', this.invFrom.toISOString()).lte('created_at', toEnd.toISOString()).order('name');
+        .select('name, category, stock, purchase_price, price')
+        .eq('branch_id', state.branchId).order('name');
       if (error) throw error;
       this.inventory = (data||[]).map(r=>{
         const stock=Number(r.stock||0), pp=Number(r.purchase_price||0), sp=Number(r.price||0);
@@ -1489,7 +1486,6 @@ const Stats = {
     document.getElementById('stats-body').innerHTML = fns[this.tabIndex].call(this);
     if (this.tabIndex===0) this.drawWeekChart();
     if (this.tabIndex===3) this.drawDonut();
-    if (this.tabIndex===2) this.bindInventoryDates();
   },
 
   catColor(i){ const c=['var(--blue)','var(--pink)','var(--green2)','var(--orange)','var(--gold)','var(--primary-lt)']; return c[i%c.length]; },
@@ -1620,14 +1616,9 @@ const Stats = {
     const totalPV = this.inventory.reduce((s,i)=>s+i.purchaseValue,0);
     const totalSV = this.inventory.reduce((s,i)=>s+i.saleValue,0);
     return `
-    <div class="card" style="padding:14px; margin-bottom:14px;">
-      <div style="font-weight:800; color:var(--primary); margin-bottom:8px;">📅 فترة الجرد</div>
-      <div class="daterange">
-        <div class="d"><label>من</label><input type="date" id="inv-from" value="${this.invFrom.toISOString().slice(0,10)}"/></div>
-        <div class="d"><label>إلى</label><input type="date" id="inv-to" value="${this.invTo.toISOString().slice(0,10)}"/></div>
-      </div>
-    </div>
-    ${!this.inventory.length ? `<div class="empty"><div class="emoji">📦</div>لا توجد منتجات في هذه الفترة</div>` : `
+    <div class="section-title">📦 الجرد الحالي</div>
+    <div style="font-size:12px; color:var(--text-sub); margin:-6px 0 12px;">يعكس كل المنتجات المسجلة حالياً في الفرع (${this.inventory.length} منتج)</div>
+    ${!this.inventory.length ? `<div class="empty"><div class="emoji">📦</div>لا توجد منتجات بعد</div>` : `
     <div class="inv-summary">
       <div style="font-size:12px; color:#fff9; margin-bottom:10px;">📦 ملخص الجرد</div>
       <div style="display:flex; justify-content:space-between; margin-bottom:10px;">
@@ -1658,12 +1649,6 @@ const Stats = {
         </div>
       </div>`).join('')}
     `}`;
-  },
-
-  bindInventoryDates(){
-    const f=document.getElementById('inv-from'), t=document.getElementById('inv-to');
-    if (f) f.onchange = async ()=>{ this.invFrom = new Date(f.value); await this.loadInventory(); this.renderActiveTab(); };
-    if (t) t.onchange = async ()=>{ this.invTo = new Date(t.value); await this.loadInventory(); this.renderActiveTab(); };
   },
 
   renderCustomers(){
